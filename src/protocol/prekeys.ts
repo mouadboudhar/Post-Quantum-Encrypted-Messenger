@@ -22,6 +22,8 @@ export interface PrekeyStore {
   kemPrekey: PrekeyPair;
   /** X25519 prekeys that are each used once and then deleted. */
   oneTimePrekeys: Map<number, PrekeyPair>;
+  /** Ids are never reused, even after a prekey is deleted. */
+  nextOneTimeId: number;
 }
 
 export interface SignedPublicPrekey {
@@ -42,13 +44,24 @@ export interface PrekeyBundle {
 }
 
 export function generatePrekeys(oneTimeCount = 10): PrekeyStore {
-  const oneTimePrekeys = new Map<number, PrekeyPair>();
-  for (let id = 1; id <= oneTimeCount; id++) oneTimePrekeys.set(id, { id, ...x25519.keygen() });
-  return {
+  const store: PrekeyStore = {
     signedPrekey: { id: 1, ...x25519.keygen() },
     kemPrekey: { id: 1, ...ml_kem768.keygen() },
-    oneTimePrekeys,
+    oneTimePrekeys: new Map(),
+    nextOneTimeId: 1,
   };
+  addOneTimePrekeys(store, oneTimeCount);
+  return store;
+}
+
+/** Add one-time prekeys to the store and return the new ones. */
+export function addOneTimePrekeys(store: PrekeyStore, count: number): PrekeyPair[] {
+  const added = Array.from({ length: count }, () => ({
+    id: store.nextOneTimeId++,
+    ...x25519.keygen(),
+  }));
+  for (const prekey of added) store.oneTimePrekeys.set(prekey.id, prekey);
+  return added;
 }
 
 // The label states the key type, so an X25519 key can't be passed off as an
