@@ -12,7 +12,7 @@
 | Someone who steals the current session keys | Past messages stay secret, and the conversation heals |
 | Someone who copies the browser's stored data | It is encrypted with a key made from the password (scrypt) |
 
-Each line except the first and last is tested in `tests/attacks.test.ts`, `tests/handshake.test.ts` or `tests/messenger.test.ts`, or proved in `formal/`.
+Each line is tested in `tests/attacks.test.ts`, `tests/handshake.test.ts` or `tests/messenger.test.ts`, or proved in `formal/`.
 
 ## Limits
 

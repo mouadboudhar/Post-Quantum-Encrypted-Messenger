@@ -30,7 +30,7 @@ We first expected scenario 5 to be secure. Bob deletes each one-time prekey afte
 
 Signing one-time prekeys would not be enough, because the server can also claim that none are left. The solution was to limit how long the reusable prekeys exist: they are now replaced every 7 days and deleted 7 days after that, at the user's next connection. Scenario 6 proves that messages are safe once this has happened.
 
-This only concerns messages sent before Bob's first reply. After that, the Double Ratchet uses keys that were never stored on the server.
+This only concerns messages sent before Bob's first reply. After that, the Double Ratchet uses new keys that are deleted soon after use.
 
 ## Limits
 
