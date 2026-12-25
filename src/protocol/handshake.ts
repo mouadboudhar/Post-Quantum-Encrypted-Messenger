@@ -9,8 +9,8 @@ import { x25519 } from '@noble/curves/ed25519.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { concatBytes, label, requireLength, u32 } from './bytes.js';
-import { encodeIdentity, publicIdentity, type Identity, type PublicIdentity } from './identity.js';
+import { concatBytes, label, requireLength, u32 } from './bytes.ts';
+import { encodeIdentity, publicIdentity, type Identity, type PublicIdentity } from './identity.ts';
 import {
   signIdentity,
   verifyBundle,
@@ -18,7 +18,7 @@ import {
   X25519_KEY_BYTES,
   type PrekeyBundle,
   type PrekeyStore,
-} from './prekeys.js';
+} from './prekeys.ts';
 
 export const KEM_CIPHERTEXT_BYTES = 1088;
 

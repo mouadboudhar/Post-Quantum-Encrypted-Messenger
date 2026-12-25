@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateIdentity, publicIdentity, safetyNumber } from '../src/protocol/identity.js';
-import { createBundle, generatePrekeys, verifyBundle } from '../src/protocol/prekeys.js';
+import { generateIdentity, publicIdentity, safetyNumber } from '../src/protocol/identity.ts';
+import { createBundle, generatePrekeys, verifyBundle } from '../src/protocol/prekeys.ts';
 
 /** Return a copy with one bit changed. */
 function flipBit(bytes: Uint8Array, index = 0): Uint8Array {

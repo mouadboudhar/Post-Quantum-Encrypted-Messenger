@@ -14,7 +14,7 @@ A one-to-one messenger designed so that the server can't read messages, stolen k
 
 ## Setup
 
-Requires Node.js 22.12 or later (22, 24 or 26).
+Requires Node.js 22.18 or later (22, 24 or 26).
 
 ```sh
 npm ci

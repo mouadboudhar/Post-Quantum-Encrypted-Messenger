@@ -1,7 +1,7 @@
 import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { concatBytes, label, requireLength, u32 } from './bytes.js';
-import { publicIdentity, type Identity, type KeyPair, type PublicIdentity } from './identity.js';
+import { concatBytes, label, requireLength, u32 } from './bytes.ts';
+import { publicIdentity, type Identity, type KeyPair, type PublicIdentity } from './identity.ts';
 
 export const X25519_KEY_BYTES = 32;
 export const KEM_PUBLIC_KEY_BYTES = 1184;

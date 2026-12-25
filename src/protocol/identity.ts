@@ -1,6 +1,6 @@
 import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { sha512 } from '@noble/hashes/sha2.js';
-import { concatBytes, label, requireLength } from './bytes.js';
+import { concatBytes, label, requireLength } from './bytes.ts';
 
 export interface KeyPair {
   publicKey: Uint8Array;

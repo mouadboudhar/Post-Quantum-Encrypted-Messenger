@@ -6,9 +6,9 @@ import {
   initiateHandshake,
   respondToHandshake,
   type HandshakeMessage,
-} from '../src/protocol/handshake.js';
-import { generateIdentity, publicIdentity, safetyNumber } from '../src/protocol/identity.js';
-import { createBundle, generatePrekeys, signIdentity } from '../src/protocol/prekeys.js';
+} from '../src/protocol/handshake.ts';
+import { generateIdentity, publicIdentity, safetyNumber } from '../src/protocol/identity.ts';
+import { createBundle, generatePrekeys, signIdentity } from '../src/protocol/prekeys.ts';
 
 /** Return a copy with one bit changed. */
 function flipBit(bytes: Uint8Array, index = 0): Uint8Array {
