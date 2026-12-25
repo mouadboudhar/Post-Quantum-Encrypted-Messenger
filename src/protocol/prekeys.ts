@@ -14,12 +14,20 @@ export interface PrekeyPair extends KeyPair {
   id: number;
 }
 
-/** Secret half of the prekeys, kept on the owner's device. */
-export interface PrekeyStore {
-  /** X25519 prekey, reused until it is rotated. */
+/** The two prekeys that are reused until they are rotated. */
+export interface ReusablePrekeys {
+  /** X25519 */
   signedPrekey: PrekeyPair;
-  /** ML-KEM-768 prekey, reused until it is rotated. */
+  /** ML-KEM-768 */
   kemPrekey: PrekeyPair;
+  /** Creation time in milliseconds. */
+  createdAt: number;
+}
+
+/** Secret half of the prekeys, kept on the owner's device. */
+export interface PrekeyStore extends ReusablePrekeys {
+  /** Kept for one more period, for messages that are still on their way. */
+  previous?: ReusablePrekeys;
   /** X25519 prekeys that are each used once and then deleted. */
   oneTimePrekeys: Map<number, PrekeyPair>;
   /** Ids are never reused, even after a prekey is deleted. */
@@ -43,15 +51,40 @@ export interface PrekeyBundle {
   oneTimePrekey?: { id: number; publicKey: Uint8Array };
 }
 
-export function generatePrekeys(oneTimeCount = 10): PrekeyStore {
+/** How long the reusable prekeys stay published. */
+export const ROTATION_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+
+function generateReusablePrekeys(id: number, createdAt: number): ReusablePrekeys {
+  return {
+    signedPrekey: { id, ...x25519.keygen() },
+    kemPrekey: { id, ...ml_kem768.keygen() },
+    createdAt,
+  };
+}
+
+export function generatePrekeys(oneTimeCount = 10, now = Date.now()): PrekeyStore {
   const store: PrekeyStore = {
-    signedPrekey: { id: 1, ...x25519.keygen() },
-    kemPrekey: { id: 1, ...ml_kem768.keygen() },
+    ...generateReusablePrekeys(1, now),
     oneTimePrekeys: new Map(),
     nextOneTimeId: 1,
   };
   addOneTimePrekeys(store, oneTimeCount);
   return store;
+}
+
+/**
+ * Replace the reusable prekeys if they are too old, and delete the ones before
+ * them. Once deleted, they can't be stolen to open old handshakes. Returns
+ * whether new prekeys must be published.
+ */
+export function rotatePrekeys(store: PrekeyStore, now = Date.now()): boolean {
+  if (now - store.createdAt < ROTATION_PERIOD_MS) return false;
+  store.previous?.signedPrekey.secretKey.fill(0);
+  store.previous?.kemPrekey.secretKey.fill(0);
+  const { signedPrekey, kemPrekey, createdAt } = store;
+  store.previous = { signedPrekey, kemPrekey, createdAt };
+  Object.assign(store, generateReusablePrekeys(signedPrekey.id + 1, now));
+  return true;
 }
 
 /** Add one-time prekeys to the store and return the new ones. */

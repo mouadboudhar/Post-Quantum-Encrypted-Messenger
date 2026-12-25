@@ -153,16 +153,19 @@ export class Messenger {
         });
         break;
 
-      case 'ready':
+      case 'ready': {
+        const rotated = this.account.rotatePrekeys();
+        if (rotated) this.changed();
         if (!message.hasBundle) {
           this.transmit({ type: 'publish', ...this.account.publication() });
-        } else if (message.oneTimePrekeys < MIN_ONE_TIME_PREKEYS) {
+        } else if (rotated || message.oneTimePrekeys < MIN_ONE_TIME_PREKEYS) {
           this.publishMorePrekeys();
         }
         this.setStatus('online');
         // The recipient ignores any message that arrives twice.
         for (const outgoing of this.outbox) this.transmit({ type: 'send', ...outgoing });
         break;
+      }
 
       case 'refused':
         this.refusal = message.reason;

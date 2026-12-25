@@ -18,6 +18,7 @@ import {
   X25519_KEY_BYTES,
   type PrekeyBundle,
   type PrekeyStore,
+  type ReusablePrekeys,
 } from './prekeys.ts';
 
 export const KEM_CIPHERTEXT_BYTES = 1088;
@@ -153,9 +154,7 @@ export function respondToHandshake(
   requireLength(message.ephemeralKey, X25519_KEY_BYTES, 'ephemeral key');
   requireLength(message.kemCiphertext, KEM_CIPHERTEXT_BYTES, 'ML-KEM ciphertext');
 
-  const { signedPrekey, kemPrekey } = prekeys;
-  if (message.signedPrekeyId !== signedPrekey.id) throw new Error('Unknown signed prekey');
-  if (message.kemPrekeyId !== kemPrekey.id) throw new Error('Unknown ML-KEM prekey');
+  const { signedPrekey, kemPrekey } = findReusablePrekeys(prekeys, message);
   const oneTimePrekey =
     message.oneTimePrekeyId === undefined
       ? undefined
@@ -182,6 +181,22 @@ export function respondToHandshake(
     ephemeralKey: message.ephemeralKey,
     kemCiphertext: message.kemCiphertext,
   });
+}
+
+/** Find the prekeys that a message was made for, current or previous. */
+export function findReusablePrekeys(
+  prekeys: PrekeyStore,
+  message: HandshakeMessage,
+): ReusablePrekeys {
+  for (const candidate of [prekeys, prekeys.previous]) {
+    if (
+      candidate?.signedPrekey.id === message.signedPrekeyId &&
+      candidate.kemPrekey.id === message.kemPrekeyId
+    ) {
+      return candidate;
+    }
+  }
+  throw new Error('Unknown or expired prekeys');
 }
 
 /** Delete a one-time prekey, so the same handshake can't be replayed. */

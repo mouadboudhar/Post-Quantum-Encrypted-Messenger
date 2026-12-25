@@ -22,7 +22,7 @@ interface SealedVault {
 }
 
 /** The part of `localStorage` that the vault needs. */
-export type VaultStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type VaultStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** scrypt is deliberately slow and memory-hungry, which makes guessing costly. */
 const SCRYPT = { N: 2 ** 16, r: 8, p: 1, dkLen: 32 };
@@ -44,6 +44,10 @@ export class Vault {
 
   static exists(storage: VaultStorage, username: string): boolean {
     return storage.getItem(storageKey(username)) !== null;
+  }
+
+  static remove(storage: VaultStorage, username: string): void {
+    storage.removeItem(storageKey(username));
   }
 
   static create(storage: VaultStorage, username: string, password: string): Vault {

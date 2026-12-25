@@ -8,7 +8,13 @@ import {
   type HandshakeMessage,
 } from '../src/protocol/handshake.ts';
 import { generateIdentity, publicIdentity, safetyNumber } from '../src/protocol/identity.ts';
-import { createBundle, generatePrekeys, signIdentity } from '../src/protocol/prekeys.ts';
+import {
+  createBundle,
+  generatePrekeys,
+  ROTATION_PERIOD_MS,
+  rotatePrekeys,
+  signIdentity,
+} from '../src/protocol/prekeys.ts';
 
 /** Return a copy with one bit changed. */
 function flipBit(bytes: Uint8Array, index = 0): Uint8Array {
@@ -67,6 +73,28 @@ describe('handshake', () => {
   it('gives a new key every time', () => {
     const { alice, bundle, started } = setup(1);
     expect(initiateHandshake(alice, bundle).sharedKey).not.toEqual(started.sharedKey);
+  });
+});
+
+describe('prekey rotation', () => {
+  it('replaces the reusable prekeys only when they are old enough', () => {
+    const prekeys = generatePrekeys(0, 0);
+    expect(rotatePrekeys(prekeys, ROTATION_PERIOD_MS - 1)).toBe(false);
+    expect(prekeys.signedPrekey.id).toBe(1);
+    expect(rotatePrekeys(prekeys, ROTATION_PERIOD_MS)).toBe(true);
+    expect(prekeys).toMatchObject({ signedPrekey: { id: 2 }, kemPrekey: { id: 2 } });
+  });
+
+  it('accepts a late message for one period, then deletes the keys that open it', () => {
+    const { bob, prekeys, started } = setup(1);
+    const old = [prekeys.signedPrekey.secretKey, prekeys.kemPrekey.secretKey];
+    const start = prekeys.createdAt;
+    rotatePrekeys(prekeys, start + ROTATION_PERIOD_MS);
+    expect(respondToHandshake(bob, prekeys, started.message).sharedKey).toEqual(started.sharedKey);
+
+    rotatePrekeys(prekeys, start + 2 * ROTATION_PERIOD_MS);
+    expect(() => respondToHandshake(bob, prekeys, started.message)).toThrow('expired prekeys');
+    for (const key of old) expect(key.every((byte) => byte === 0)).toBe(true);
   });
 });
 

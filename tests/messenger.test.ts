@@ -29,6 +29,7 @@ function memoryStorage(): VaultStorage & { data: Map<string, string> } {
     data,
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
   };
 }
 
@@ -106,6 +107,20 @@ describe('chatting through the server', () => {
     await until(() => bob.status === 'offline');
     await user(url, 'bob', { account: bob.account });
     await until(() => store.countOneTimePrekeys('bob') === 10);
+  });
+
+  it('publishes new prekeys when the old ones have expired', async () => {
+    const { url, store } = await server();
+    const bob = await user(url, 'bob');
+    await until(() => store.hasBundle('bob'));
+    bob.close();
+    await until(() => bob.status === 'offline');
+    bob.account.state.prekeys.createdAt = 0;
+    await user(url, 'bob', { account: bob.account });
+    await until(() => store.takeBundle('bob')!.signedPrekey.id === 2);
+    const alice = await user(url, 'alice');
+    await alice.send('bob', 'hi');
+    await until(() => texts(bob, 'alice').length === 1);
   });
 
   it('reports unknown users', async () => {

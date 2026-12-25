@@ -5,6 +5,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   consumeOneTimePrekey,
+  findReusablePrekeys,
   initiateHandshake,
   respondToHandshake,
   type HandshakeMessage,
@@ -22,6 +23,7 @@ import {
   addOneTimePrekeys,
   createBundle,
   generatePrekeys,
+  rotatePrekeys,
   type PrekeyBundle,
   type PrekeyStore,
 } from '../protocol/prekeys.ts';
@@ -126,6 +128,11 @@ export class Account {
     return addOneTimePrekeys(this.state.prekeys, count).map(publicPart);
   }
 
+  /** Returns whether new prekeys must be published. */
+  rotatePrekeys(now?: number): boolean {
+    return rotatePrekeys(this.state.prekeys, now);
+  }
+
   hasSession(name: string): boolean {
     return (this.state.contacts.get(name)?.sessions.length ?? 0) > 0;
   }
@@ -168,7 +175,10 @@ export class Account {
     const handshake = respondToHandshake(identity, prekeys, envelope.handshake);
     session = {
       id: sessionId(handshake),
-      ratchet: this.cipher.startAsResponder(handshake, prekeys.signedPrekey),
+      ratchet: this.cipher.startAsResponder(
+        handshake,
+        findReusablePrekeys(prekeys, envelope.handshake).signedPrekey,
+      ),
     };
     if (session.id !== envelope.sessionId) throw new Error('Handshake was modified');
     const text = this.open(session, envelope);
