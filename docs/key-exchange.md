@@ -8,8 +8,8 @@
 |---|---|---|---|
 | Identity signing key | Ed25519 | Long-term | Signs the user's other keys |
 | Identity DH key `IK` | X25519 | Long-term | Authenticates the exchange |
-| Signed prekey `SPK` | X25519 | Until rotated | Lets others start while the user is offline |
-| ML-KEM prekey `PQPK` | ML-KEM-768 | Until rotated | Post-quantum protection |
+| Signed prekey `SPK` | X25519 | Replaced after 7 days | Lets others start while the user is offline |
+| ML-KEM prekey `PQPK` | ML-KEM-768 | Replaced after 7 days | Post-quantum protection |
 | One-time prekey `OPK` | X25519 | Used once | Prevents replay |
 | Ephemeral key `EK` | X25519 | One exchange | Makes every exchange different |
 
@@ -45,6 +45,8 @@
 
 **Why hash the transcript into the key?** If any public value is changed on the way, Alice and Bob get unrelated keys and the first message won't decrypt. It also ties the key to the exact ML-KEM key used. Formal analysis of PQXDH showed that this link deserves care.
 
+**Why rotate the prekeys?** A deleted key can't be stolen. The previous prekeys are kept for 7 more days, so that messages already on their way still arrive.
+
 **Why label every operation?** A signature or hash made for one purpose can't be reused for another. For example, a signature on an X25519 prekey is not valid for an ML-KEM prekey.
 
 ## Attacks tested
@@ -63,8 +65,9 @@ The last attack can't be prevented by signatures, since the server signs its fak
 
 - **Authentication is not post-quantum.** Ed25519 and X25519 identify the users. A quantum computer could impersonate someone in a new exchange, but could not decrypt an exchange recorded earlier.
 - **Replay is possible when one-time prekeys run out**, because every other prekey is reusable.
-- **The ML-KEM prekey is reused until rotated.** Signal also offers one-time ML-KEM prekeys. Rotation is not implemented yet.
-- **A one-time prekey is not signed.** Replacing it makes the exchange fail but doesn't reveal the key.
+- **The ML-KEM prekey is reused until rotated.** Signal also offers one-time ML-KEM prekeys.
+- **Rotation happens when the user connects.** Someone who stays offline for months keeps their old prekeys during that time.
+- **A one-time prekey is not signed.** Replacing it makes the exchange fail and doesn't reveal the key by itself, but it helps an attacker who later steals the reusable prekeys. [ProVerif found this](formal-analysis.md#what-proverif-taught-us), and it is why they are rotated.
 - **JavaScript can't guarantee that secrets are erased from memory.** The code overwrites the copies it controls.
 
 ## References
