@@ -8,9 +8,13 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "build": "vite build",
+    "start": "vite build && node src/server/main.ts",
+    "lab": "vite build && node src/lab/main.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "proverif": "node formal/run.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.5.0",
