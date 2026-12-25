@@ -1,0 +1,9 @@
+(* Every key stored on both devices is stolen before Bob rotates his prekeys.
+   ProVerif finds an attack: the server gave Alice a fake one-time prekey, so
+   the only key that was already deleted from Bob's device was never used.
+   This shows why the reusable prekeys must be rotated.
+   expect: false *)
+
+query attacker(secretMessage) phase 1.
+
+process Everyone | (phase 1; out(c, (signA, signB, ikA, ikB, spkB, kemB)))

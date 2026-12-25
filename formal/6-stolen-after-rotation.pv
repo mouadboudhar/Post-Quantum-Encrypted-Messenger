@@ -1,0 +1,7 @@
+(* The same theft, after Bob rotated his prekeys and deleted the old ones.
+   Earlier messages stay secret, even if the server had cheated.
+   expect: true *)
+
+query attacker(secretMessage) phase 1.
+
+process Everyone | (phase 1; out(c, (signA, signB, ikA, ikB)))

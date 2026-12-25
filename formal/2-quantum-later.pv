@@ -1,0 +1,7 @@
+(* "Harvest now, decrypt later": the attacker records everything today and
+   breaks X25519 and Ed25519 later. ML-KEM keeps the message secret.
+   expect: true *)
+
+query attacker(secretMessage) phase 1.
+
+process Everyone | RevealX25519

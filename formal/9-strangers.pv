@@ -1,0 +1,11 @@
+(* Like the first scenario, but Alice also talks to the attacker under their own
+   name. Those conversations don't help to attack the one with Bob. Slower.
+   expect: true true *)
+
+query attacker(secretMessage).
+
+query t: bitstring;
+  event(BobAccepts(signPk(signA), signPk(signB), t)) ==>
+  event(AliceSends(signPk(signA), signPk(signB), t)).
+
+process Everyone | AliceWithStrangers

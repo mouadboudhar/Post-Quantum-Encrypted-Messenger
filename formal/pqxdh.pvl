@@ -1,0 +1,117 @@
+(* The key exchange of docs/key-exchange.md, followed by one encrypted message.
+   The attacker is the network and the server: it reads, blocks, changes and
+   invents every message on channel c. Cryptography is assumed to be perfect,
+   except where a scenario breaks it on purpose. *)
+
+free c: channel.
+
+(* X25519 *)
+type scalar.
+type point.
+const g: point.
+fun exp(point, scalar): point.
+equation forall x: scalar, y: scalar; exp(exp(g, x), y) = exp(exp(g, y), x).
+
+(* ML-KEM-768 *)
+type kemSecret.
+type kemPublic.
+type coins.
+fun kemPk(kemSecret): kemPublic.
+fun kemCiphertext(kemPublic, coins): bitstring.
+fun kemShared(kemPublic, coins): bitstring.
+reduc forall k: kemSecret, r: coins;
+  decapsulate(kemCiphertext(kemPk(k), r), k) = kemShared(kemPk(k), r).
+
+(* Ed25519. A signature doesn't hide what it signs. *)
+type signSecret.
+type signPublic.
+fun signPk(signSecret): signPublic.
+fun sign(bitstring, signSecret): bitstring.
+reduc forall m: bitstring, k: signSecret; signedMessage(sign(m, k)) = m.
+reduc forall m: bitstring, k: signSecret; verify(sign(m, k), signPk(k)) = m.
+
+(* Labels that keep signatures for different purposes apart *)
+const identityLabel, prekeyLabel, kemLabel: bitstring [data].
+
+(* Key derivation and authenticated encryption *)
+type key.
+fun kdf(point, point, point, point, bitstring, bitstring): key.
+fun encrypt(bitstring, key, bitstring): bitstring.
+reduc forall m: bitstring, k: key, ad: bitstring; decrypt(encrypt(m, k, ad), k, ad) = m.
+
+(* Short-lived X25519 keys go to this private channel. Only a scenario where
+   X25519 is broken passes them on to the attacker. *)
+free shortLived: channel [private].
+
+(* Tell ProVerif not to waste time building these values in endless ways.
+   This affects its speed, never the correctness of its answers. *)
+noselect m: bitstring, k: signSecret; attacker(sign(m, k)).
+noselect p: point, x: scalar; attacker(exp(p, x)).
+
+(* Long-term keys. The ML-KEM prekey and signed prekey are reused. *)
+free signA, signB: signSecret [private].
+free ikA, ikB, spkB: scalar [private].
+free kemB: kemSecret [private].
+
+(* What Alice tells Bob, and what she tells anyone else *)
+free secretMessage: bitstring [private].
+free otherMessage: bitstring.
+
+(* Sender, recipient, and every public value that the shared key depends on *)
+event AliceSends(signPublic, signPublic, bitstring).
+event BobAccepts(signPublic, signPublic, bitstring).
+
+(* Alice contacts the owner of (peerSign, peerIk) *)
+let Alice(peerSign: signPublic, peerIk: point, message: bitstring) =
+  in(c, (identitySig: bitstring, spk: point, spkSig: bitstring,
+         kem: kemPublic, kemSig: bitstring, opk: point));
+  if verify(identitySig, peerSign) = (identityLabel, peerIk) then
+  if verify(spkSig, peerSign) = (prekeyLabel, spk) then
+  if verify(kemSig, peerSign) = (kemLabel, kem) then
+  new ek: scalar;
+  new r: coins;
+  let ct = kemCiphertext(kem, r) in
+  let transcript = (signPk(signA), exp(g, ikA), peerSign, peerIk, spk, kem, opk, exp(g, ek), ct) in
+  let k = kdf(exp(spk, ikA), exp(peerIk, ek), exp(spk, ek), exp(opk, ek),
+              kemShared(kem, r), transcript) in
+  event AliceSends(signPk(signA), peerSign, transcript);
+  out(c, (signPk(signA), exp(g, ikA), sign((identityLabel, exp(g, ikA)), signA),
+          exp(g, ek), ct, encrypt(message, k, transcript)));
+  out(shortLived, ek).
+
+(* Bob publishes a one-time prekey and accepts one conversation with it *)
+let Bob =
+  new opk: scalar;
+  out(c, exp(g, opk));
+  (out(shortLived, opk)) |
+  in(c, (peerSign: signPublic, peerIk: point, identitySig: bitstring,
+         ek: point, ct: bitstring, box: bitstring));
+  if verify(identitySig, peerSign) = (identityLabel, peerIk) then
+  let transcript = (peerSign, peerIk, signPk(signB), exp(g, ikB), exp(g, spkB), kemPk(kemB),
+                    exp(g, opk), ek, ct) in
+  let k = kdf(exp(peerIk, spkB), exp(ek, ikB), exp(ek, spkB), exp(ek, opk),
+              decapsulate(ct, kemB), transcript) in
+  let message = decrypt(box, k, transcript) in
+  event BobAccepts(peerSign, signPk(signB), transcript).
+
+let PublishKeys =
+  out(c, (signPk(signA), exp(g, ikA)));
+  out(c, (signPk(signB), exp(g, ikB), sign((identityLabel, exp(g, ikB)), signB),
+          exp(g, spkB), sign((prekeyLabel, exp(g, spkB)), signB),
+          kemPk(kemB), sign((kemLabel, kemPk(kemB)), signB))).
+
+(* Alice compared safety numbers with Bob and contacts him any number of times.
+   Bob accepts conversations from anyone, including the attacker. *)
+let Everyone =
+  PublishKeys |
+  (!Alice(signPk(signB), exp(g, ikB), secretMessage)) |
+  (!Bob).
+
+(* Alice also contacts other people, including the attacker *)
+let AliceWithStrangers =
+  !in(c, (peerSign: signPublic, peerIk: point)); Alice(peerSign, peerIk, otherMessage).
+
+(* What an attacker obtains by breaking X25519 and Ed25519, or ML-KEM *)
+let RevealX25519 =
+  (phase 1; out(c, (signA, signB, ikA, ikB, spkB))) |
+  (!in(shortLived, x: scalar); phase 1; out(c, x)).

@@ -1,0 +1,8 @@
+(* The attacker already has a quantum computer during the conversation, so it
+   can forge Bob's signatures. This is a known limit: only the secrecy of
+   earlier conversations is post-quantum, not authentication.
+   expect: false *)
+
+query attacker(secretMessage).
+
+process Everyone | out(c, (signA, signB, ikA, ikB, spkB))

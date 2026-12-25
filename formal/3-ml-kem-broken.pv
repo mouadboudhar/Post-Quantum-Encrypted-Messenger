@@ -1,0 +1,12 @@
+(* ML-KEM turns out to be weak. X25519 still protects everything.
+   expect: true true *)
+
+query attacker(secretMessage).
+
+(* Whenever Bob accepts a conversation with Alice, she really started it with
+   him, both saw the same keys, and the conversation was not replayed. *)
+query t: bitstring;
+  inj-event(BobAccepts(signPk(signA), signPk(signB), t)) ==>
+  inj-event(AliceSends(signPk(signA), signPk(signB), t)).
+
+process Everyone | out(c, kemB)

@@ -1,0 +1,7 @@
+(* Both X25519 and ML-KEM are broken. ProVerif must find the attack, which
+   shows that the two previous results depend on the remaining scheme.
+   expect: false *)
+
+query attacker(secretMessage) phase 1.
+
+process Everyone | RevealX25519 | out(c, kemB)

@@ -1,0 +1,9 @@
+(* Alice accepts whatever identity the server gives her, without comparing
+   safety numbers. ProVerif must find the impersonation shown in the lab.
+   expect: false *)
+
+query attacker(secretMessage).
+
+process
+  PublishKeys | (!Bob) |
+  (!in(c, (peerSign: signPublic, peerIk: point)); Alice(peerSign, peerIk, secretMessage))

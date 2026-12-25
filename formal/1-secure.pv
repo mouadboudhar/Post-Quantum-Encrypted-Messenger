@@ -1,0 +1,16 @@
+(* Normal use, after comparing safety numbers.
+   expect: true true false *)
+
+query attacker(secretMessage).
+
+(* Whenever Bob accepts a conversation with Alice, she really started it with
+   him, both saw the same keys, and the conversation was not replayed. *)
+query t: bitstring;
+  inj-event(BobAccepts(signPk(signA), signPk(signB), t)) ==>
+  inj-event(AliceSends(signPk(signA), signPk(signB), t)).
+
+(* Must be false. It checks that Bob can accept at all, since a protocol that
+   never finishes would satisfy the other queries for the wrong reason. *)
+query t: bitstring; event(BobAccepts(signPk(signA), signPk(signB), t)).
+
+process Everyone
