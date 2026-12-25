@@ -59,6 +59,30 @@ const signedPrekeyMessage = (id: number, key: Uint8Array) =>
 const kemPrekeyMessage = (id: number, key: Uint8Array) =>
   concatBytes(label('sign/ml-kem-768-prekey'), u32(id), key);
 
+/** Sign the user's DH identity key, tying it to their signing key. */
+export function signIdentity(identity: Identity): Uint8Array {
+  return ed25519.sign(identityMessage(identity.dh.publicKey), identity.signing.secretKey);
+}
+
+function requireSignature(
+  signature: Uint8Array,
+  message: Uint8Array,
+  signingKey: Uint8Array,
+  name: string,
+): void {
+  requireLength(signature, 64, `${name} signature`);
+  if (!ed25519.verify(signature, message, signingKey, { zip215: false })) {
+    throw new Error(`Invalid ${name} signature`);
+  }
+}
+
+/** Throw unless the signing key vouches for the DH identity key. */
+export function verifyIdentity(identity: PublicIdentity, signature: Uint8Array): void {
+  requireLength(identity.signingKey, 32, 'identity signing key');
+  requireLength(identity.dhKey, X25519_KEY_BYTES, 'identity DH key');
+  requireSignature(signature, identityMessage(identity.dhKey), identity.signingKey, 'identity');
+}
+
 export function createBundle(
   identity: Identity,
   prekeys: PrekeyStore,
@@ -69,7 +93,7 @@ export function createBundle(
 
   const bundle: PrekeyBundle = {
     identity: publicIdentity(identity),
-    identitySignature: sign(identityMessage(identity.dh.publicKey)),
+    identitySignature: signIdentity(identity),
     signedPrekey: {
       id: signedPrekey.id,
       publicKey: signedPrekey.publicKey,
@@ -99,23 +123,21 @@ export function createBundle(
  */
 export function verifyBundle(bundle: PrekeyBundle): void {
   const { identity, signedPrekey, kemPrekey, oneTimePrekey } = bundle;
-  requireLength(identity.signingKey, 32, 'identity signing key');
-  requireLength(identity.dhKey, X25519_KEY_BYTES, 'identity DH key');
   requireLength(signedPrekey.publicKey, X25519_KEY_BYTES, 'signed prekey');
   requireLength(kemPrekey.publicKey, KEM_PUBLIC_KEY_BYTES, 'ML-KEM prekey');
   if (oneTimePrekey) requireLength(oneTimePrekey.publicKey, X25519_KEY_BYTES, 'one-time prekey');
 
-  const check = (signature: Uint8Array, message: Uint8Array, name: string) => {
-    requireLength(signature, 64, `${name} signature`);
-    if (!ed25519.verify(signature, message, identity.signingKey, { zip215: false })) {
-      throw new Error(`Invalid ${name} signature`);
-    }
-  };
-  check(bundle.identitySignature, identityMessage(identity.dhKey), 'identity');
-  check(
+  verifyIdentity(identity, bundle.identitySignature);
+  requireSignature(
     signedPrekey.signature,
     signedPrekeyMessage(signedPrekey.id, signedPrekey.publicKey),
+    identity.signingKey,
     'signed prekey',
   );
-  check(kemPrekey.signature, kemPrekeyMessage(kemPrekey.id, kemPrekey.publicKey), 'ML-KEM prekey');
+  requireSignature(
+    kemPrekey.signature,
+    kemPrekeyMessage(kemPrekey.id, kemPrekey.publicKey),
+    identity.signingKey,
+    'ML-KEM prekey',
+  );
 }
