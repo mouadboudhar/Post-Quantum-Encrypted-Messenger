@@ -45,7 +45,7 @@ export class Messenger {
   readonly account: Account;
   readonly outbox: OutgoingMessage[];
   status: ConnectionStatus = 'offline';
-  /** Why the server refused the connection. */
+  /** Why this client can no longer use the account. */
   refusal = '';
 
   private readonly options: MessengerOptions;
@@ -60,12 +60,13 @@ export class Messenger {
   }
 
   connect(): void {
+    this.requireActive();
     this.closed = false;
     this.setStatus('connecting');
     const socket = new WebSocket(this.options.url);
     this.socket = socket;
     socket.addEventListener('message', (event) => {
-      if (this.socket !== socket) return;
+      if (this.socket !== socket || this.status === 'refused') return;
       try {
         this.receive(decodeJson(String(event.data)) as ServerMessage);
       } catch (error) {
@@ -90,11 +91,24 @@ export class Messenger {
     this.socket?.close();
   }
 
+  refuse(reason: string): void {
+    this.close();
+    this.refusal = reason;
+    this.setStatus('refused');
+  }
+
+  // Offline clients can queue messages. A replaced client must never save its
+  // old copy of the account, even if it still has a session with the contact.
+  private requireActive(): void {
+    if (this.status === 'refused') throw new Error(this.refusal);
+  }
+
   /** Encrypt and send a message, contacting the person first if needed. */
   async send(to: string, text: string): Promise<void> {
     if (!text.trim()) return;
     if (text.length > MAX_TEXT_LENGTH) throw new Error('This message is too long');
     await this.openConversation(to);
+    this.requireActive();
     const id = crypto.randomUUID();
     const envelope = this.account.encrypt(to, text);
     this.addToHistory(to, { id, from: 'me', text, time: Date.now(), status: 'sending' });
@@ -107,10 +121,12 @@ export class Messenger {
 
   /** Get a contact's keys and create a session, if there isn't one already. */
   async openConversation(name: string): Promise<void> {
+    this.requireActive();
     if (this.account.hasSession(name)) return;
     if (!USERNAME_PATTERN.test(name)) throw new Error('This is not a valid username');
     if (name === this.account.state.username) throw new Error('You can’t message yourself');
     const bundle = await this.requestBundle(name);
+    this.requireActive();
     if (!bundle) throw new Error(`No user is called ${name}`);
     if (this.account.hasSession(name)) return; // Created while we were waiting.
     try {
@@ -121,11 +137,13 @@ export class Messenger {
   }
 
   acceptNewIdentity(name: string): void {
+    this.requireActive();
     this.account.acceptNewIdentity(name);
     this.changed();
   }
 
   setVerified(name: string, verified: boolean): void {
+    this.requireActive();
     const contact = this.account.state.contacts.get(name);
     if (contact) contact.verified = verified;
     this.changed();
@@ -168,8 +186,7 @@ export class Messenger {
       }
 
       case 'refused':
-        this.refusal = message.reason;
-        this.setStatus('refused');
+        this.refuse(message.reason);
         break;
 
       case 'bundle':

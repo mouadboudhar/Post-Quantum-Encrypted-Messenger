@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Account, createAccount, IdentityChangedError, pad, unpad } from '../src/client/account.ts';
 import type { Messenger } from '../src/client/messenger.ts';
-import { Vault, type VaultStorage } from '../src/client/vault.ts';
+import { Vault, type VaultContent, type VaultStorage } from '../src/client/vault.ts';
 import { decodeJson, encodeJson } from '../src/shared/json.ts';
 import type { MessengerServer } from '../src/server/server.ts';
 import { join, startServer, texts, until } from './helpers.ts';
@@ -203,6 +203,60 @@ describe('what the server can and cannot do', () => {
 });
 
 describe('local storage', () => {
+  it('prevents a replaced window from overwriting the active window’s vault', async () => {
+    const { url } = await server();
+    const storage = memoryStorage();
+    const bob = await user(url, 'bob');
+    const openWindow = (vault: Vault, content: VaultContent) => {
+      vault.save(content);
+      return user(url, 'alice', {
+        account: new Account(content.account),
+        outbox: content.outbox,
+        save: () => vault.save(content),
+      });
+    };
+
+    const first = await openWindow(Vault.create(storage, 'alice', 'correct horse'), {
+      account: createAccount('alice'),
+      outbox: [],
+    });
+    await first.send('bob', 'before');
+    await until(() => first.outbox.length === 0 && texts(bob, 'alice').length === 1);
+
+    const { vault, content } = Vault.open(storage, 'alice', 'correct horse');
+    const second = await openWindow(vault, content);
+    await until(() => first.status === 'refused');
+    await second.send('bob', 'after');
+    await until(() => second.outbox.length === 0 && texts(bob, 'alice').length === 2);
+
+    const saved = new Map(storage.data);
+    await expect(first.send('bob', 'stale')).rejects.toThrow('another window');
+    await expect(first.openConversation('bob')).rejects.toThrow('another window');
+    expect(() => first.connect()).toThrow('another window');
+    expect(() => first.setVerified('bob', true)).toThrow('another window');
+    expect(() => first.acceptNewIdentity('bob')).toThrow('another window');
+    expect(first.outbox).toHaveLength(0);
+    expect(texts(first, 'bob')).toEqual(['before']);
+    expect(storage.data).toEqual(saved);
+    expect(Vault.open(storage, 'alice', 'correct horse').content).toEqual(content);
+    expect(texts(bob, 'alice')).toEqual(['before', 'after']);
+  });
+
+  it('rejects stale vault writes even when an offline window missed the refusal', () => {
+    const storage = memoryStorage();
+    const first = Vault.create(storage, 'alice', 'correct horse');
+    const original = { account: createAccount('alice'), outbox: [] };
+    first.save(original);
+    const { vault, content } = Vault.open(storage, 'alice', 'correct horse');
+    vault.save(content); // Unlocking in another window reseals even unchanged content.
+
+    const saved = new Map(storage.data);
+    expect(vault.isCurrent()).toBe(true);
+    expect(first.isCurrent()).toBe(false);
+    expect(() => first.save(original)).toThrow('another window');
+    expect(storage.data).toEqual(saved);
+  });
+
   it('restores the account, and needs the right password', () => {
     const storage = memoryStorage();
     const alice = new Account(createAccount('alice'));

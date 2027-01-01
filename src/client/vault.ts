@@ -34,6 +34,7 @@ export class Vault {
   private readonly username: string;
   private readonly salt: Uint8Array;
   private readonly key: Uint8Array;
+  private lastStored: string | null = null;
 
   private constructor(storage: VaultStorage, username: string, password: string, salt: Uint8Array) {
     this.storage = storage;
@@ -70,7 +71,13 @@ export class Vault {
     } catch {
       throw new Error('Wrong password');
     }
+    vault.lastStored = stored;
     return { vault, content: decodeJson(new TextDecoder().decode(plaintext)) as VaultContent };
+  }
+
+  /** Another window may have saved while this one was disconnected. */
+  isCurrent(): boolean {
+    return this.storage.getItem(storageKey(this.username)) === this.lastStored;
   }
 
   save(content: VaultContent): void {
@@ -78,7 +85,10 @@ export class Vault {
     const nonce = randomBytes(24);
     const ciphertext = this.cipher(nonce).encrypt(new TextEncoder().encode(encodeJson(content)));
     const sealed: SealedVault = { salt: this.salt, nonce, ciphertext };
-    this.storage.setItem(storageKey(this.username), encodeJson(sealed));
+    const next = encodeJson(sealed);
+    if (!this.isCurrent()) throw new Error('This account changed in another window');
+    this.storage.setItem(storageKey(this.username), next);
+    this.lastStored = next;
   }
 
   private cipher(nonce: Uint8Array) {

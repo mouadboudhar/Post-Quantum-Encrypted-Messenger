@@ -91,9 +91,14 @@ function openAccount(username: string, password: string): void {
   if (isNew) {
     vault = Vault.create(localStorage, username, password);
     content = { account: createAccount(username), outbox: [] };
-    vault.save(content);
   } else {
     ({ vault, content } = Vault.open(localStorage, username, password));
+  }
+  // A fresh sealed copy also tells offline windows to stop using this account.
+  vault.save(content);
+
+  function checkVault(): void {
+    if (!vault.isCurrent()) messenger.refuse('This account changed in another window');
   }
 
   let wasOnline = false;
@@ -105,15 +110,17 @@ function openAccount(username: string, password: string): void {
     save: () => vault.save(content),
     onChange() {
       wasOnline ||= messenger.status === 'online';
-      if (messenger.status === 'refused' && !wasOnline && isNew) {
-        // The server never accepted this account, so forget it.
-        Vault.remove(localStorage, username);
+      if (messenger.status === 'refused') {
+        window.removeEventListener('storage', checkVault);
+        // Only discard a newly created account that the server never accepted.
+        if (isNew && !wasOnline && vault.isCurrent()) Vault.remove(localStorage, username);
         showLogin(messenger.refusal);
         return;
       }
       view.render();
     },
   });
+  window.addEventListener('storage', checkVault);
   view.start(messenger);
   messenger.connect();
 }
@@ -176,8 +183,8 @@ class MainView {
   }
 
   render(): void {
-    const { account, status, refusal } = this.messenger;
-    this.status.textContent = status === 'refused' ? `Disconnected: ${refusal}` : STATUS_TEXT[status];
+    const { account, status } = this.messenger;
+    this.status.textContent = STATUS_TEXT[status];
     this.status.dataset.status = status;
 
     const { contacts } = account.state;
