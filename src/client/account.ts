@@ -51,6 +51,8 @@ export interface ChatMessage {
   text: string;
   time: number;
   status?: 'sending' | 'sent' | 'failed';
+  /** Local only. Existing history without this flag is already read. */
+  unread?: boolean;
 }
 
 export interface Contact {

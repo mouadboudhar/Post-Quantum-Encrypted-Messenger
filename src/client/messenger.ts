@@ -25,6 +25,7 @@ export interface MessengerOptions {
   account: Account;
   outbox?: OutgoingMessage[];
   url: string;
+  trackUnread?: boolean;
   /** Called after every change to the keys or messages. Must finish before returning. */
   save?: () => void;
   onChange?: () => void;
@@ -149,6 +150,16 @@ export class Messenger {
     this.changed();
   }
 
+  markRead(name: string): void {
+    this.requireActive();
+    const contact = this.account.state.contacts.get(name);
+    if (!contact?.messages.some((message) => message.unread)) return;
+    for (const message of contact.messages) {
+      if (message.unread) delete message.unread;
+    }
+    this.changed();
+  }
+
   private requestBundle(username: string): Promise<PrekeyBundle | null> {
     const pending = this.bundleRequests.get(username);
     if (pending) return pending.promise;
@@ -213,7 +224,13 @@ export class Messenger {
   private receiveChat(from: string, envelope: Envelope): void {
     try {
       const text = this.account.decrypt(from, envelope);
-      this.addToHistory(from, { id: crypto.randomUUID(), from: 'them', text, time: Date.now() });
+      this.addToHistory(from, {
+        id: crypto.randomUUID(),
+        from: 'them',
+        text,
+        time: Date.now(),
+        unread: this.options.trackUnread,
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       // A repeated message was already shown, so only an attack test needs to know.

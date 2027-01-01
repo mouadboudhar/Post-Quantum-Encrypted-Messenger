@@ -11,7 +11,7 @@ import type { LabCommand, LabMessage } from '../lab/lab-server.ts';
 import { staticCipher } from '../lab/static-cipher.ts';
 import { decodeJson, encodeJson } from '../shared/json.ts';
 import { ChatView } from './chat-view.ts';
-import { el } from './dom.ts';
+import { avatar, el, icon, themeButton } from './dom.ts';
 
 const root = document.querySelector<HTMLDivElement>('#lab')!;
 const DISPLAY_NAME: Record<string, string> = { alice: 'Alice', bob: 'Bob' };
@@ -63,8 +63,8 @@ class Client {
     });
     this.element = el(
       'section',
-      { className: 'chat panel' },
-      el('header', {}, el('h2', {}, DISPLAY_NAME[name]!), this.keyInfo),
+      { className: 'chat panel', ariaLabel: DISPLAY_NAME[name]! },
+      el('header', {}, avatar(name), el('div', {}, el('h2', {}, DISPLAY_NAME[name]!), this.keyInfo)),
       this.chat.list,
       this.chat.composer,
       this.safety,
@@ -96,14 +96,15 @@ class Client {
       el(
         'strong',
         {},
-        match === null ? 'Safety number' : `Safety number: ${match ? 'both are the same' : 'they are different'}`,
+        icon(match === false ? 'info' : 'verified_user'),
+        match === null ? 'Safety number' : match ? 'Safety numbers match' : 'Safety numbers differ',
       ),
       el('p', { className: 'safety-number' }, number ?? 'Available after the first message'),
     );
   }
 }
 
-const stealButton = el('button', { type: 'button', onclick: steal }, 'Steal Alice’s keys');
+const stealButton = el('button', { type: 'button', onclick: steal }, icon('key'), 'Steal Alice’s keys');
 const modifyButton = el(
   'button',
   {
@@ -113,7 +114,7 @@ const modifyButton = el(
       command({ type: 'modifyNext' });
     },
   },
-  'Modify next message',
+  icon('edit'), 'Modify next message',
 );
 const replayButton = el(
   'button',
@@ -124,22 +125,23 @@ const replayButton = el(
       command({ type: 'replay' });
     },
   },
-  'Replay last message',
+  icon('replay'), 'Replay last message',
 );
 const explanation = el('div', { className: 'explanation', role: 'status' });
 const traffic = el('div', { className: 'traffic' });
 const columns = el('div', { className: 'columns' });
 const attackerPanel = el(
   'section',
-  { className: 'attacker panel' },
-  el('header', {}, el('h2', {}, 'Attacker'), el('p', { className: 'key-info' }, 'Controls the server')),
+  { className: 'attacker panel', ariaLabel: 'Attacker' },
+  el('header', {}, icon('visibility'),
+    el('div', {}, el('h2', {}, 'Attacker'), el('p', { className: 'key-info' }, 'Controls the server'))),
   el('div', { className: 'attacks' }, stealButton, modifyButton, replayButton),
   explanation,
   traffic,
 );
 
-const ratchetToggle = el('input', { type: 'checkbox', checked: true });
-const impersonateToggle = el('input', { type: 'checkbox' });
+const ratchetToggle = el('input', { type: 'checkbox', role: 'switch', checked: true });
+const impersonateToggle = el('input', { type: 'checkbox', role: 'switch' });
 for (const toggle of [ratchetToggle, impersonateToggle]) {
   toggle.addEventListener('change', () => {
     ratchet = ratchetToggle.checked;
@@ -148,15 +150,31 @@ for (const toggle of [ratchetToggle, impersonateToggle]) {
   });
 }
 
+const panelPicker = el('nav', { className: 'panel-picker', ariaLabel: 'Lab views' });
+columns.dataset.panel = 'Alice';
+for (const panel of ['Alice', 'Attacker', 'Bob']) {
+  const button = el('button', { type: 'button', ariaPressed: String(panel === columns.dataset.panel) }, panel);
+  button.onclick = () => {
+    columns.dataset.panel = panel;
+    for (const item of panelPicker.children) item.ariaPressed = String(item === button);
+    const list = columns.querySelector<HTMLElement>(`[aria-label="${panel}"] :is(.messages, .traffic)`);
+    if (list) list.scrollTop = list.scrollHeight;
+  };
+  panelPicker.append(button);
+}
+
 root.replaceChildren(
   el(
     'header',
     { className: 'lab-header' },
-    el('h1', {}, 'Attack lab'),
-    el('label', {}, ratchetToggle, 'Double Ratchet'),
-    el('label', {}, impersonateToggle, 'Server replaces the keys'),
-    el('button', { type: 'button', onclick: reset }, 'New conversation'),
+    el('h1', {}, icon('experiment'), 'Attack lab'),
+    el('div', { className: 'lab-options' },
+      el('label', {}, ratchetToggle, 'Double Ratchet'),
+      el('label', {}, impersonateToggle, 'Server replaces the keys')),
+    el('button', { type: 'button', className: 'tonal', onclick: reset }, icon('refresh'), 'New conversation'),
+    themeButton(),
   ),
+  panelPicker,
   columns,
 );
 
@@ -201,7 +219,7 @@ function render(): void {
   traffic.replaceChildren(
     ...(messages.length
       ? messages.map(renderObserved)
-      : [el('p', { className: 'empty' }, 'Intercepted traffic will appear here')]),
+      : [el('p', { className: 'empty' }, icon('visibility'), 'Intercepted traffic will appear here')]),
   );
   if (atBottom) traffic.scrollTop = traffic.scrollHeight;
 }
